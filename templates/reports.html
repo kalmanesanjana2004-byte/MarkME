@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Reports - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Reports & Analytics</h1>
+        <p class="page-subtitle">Monthly summaries and attendance insights</p>
+    </div>
+    <div class="header-actions">
+        <div class="month-picker-group">
+            <select class="form-input" id="monthSelect" onchange="updateReport()">
+                {% for m in range(1, 13) %}
+                <option value="{{ m }}" {{ 'selected' if m == month }}>
+                    {{ ['January','February','March','April','May','June','July','August','September','October','November','December'][m-1] }}
+                </option>
+                {% endfor %}
+            </select>
+            <select class="form-input" id="yearSelect" onchange="updateReport()">
+                {% for y in range(2024, 2028) %}
+                <option value="{{ y }}" {{ 'selected' if y == year }}>{{ y }}</option>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+</div>
+
+<!-- Overall Stats -->
+<div class="stats-grid stats-grid-3">
+    <div class="stat-card stat-card-gradient-1">
+        <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
+        <div class="stat-info">
+            <h3>{{ stats.total_days_tracked }}</h3>
+            <p>Days Tracked</p>
+        </div>
+    </div>
+    <div class="stat-card stat-card-gradient-2">
+        <div class="stat-icon"><i class="fas fa-users"></i></div>
+        <div class="stat-info">
+            <h3>{{ stats.total_unique_people }}</h3>
+            <p>Total People</p>
+        </div>
+    </div>
+    <div class="stat-card stat-card-gradient-3">
+        <div class="stat-icon"><i class="fas fa-clipboard-list"></i></div>
+        <div class="stat-info">
+            <h3>{{ stats.total_records }}</h3>
+            <p>Total Records</p>
+        </div>
+    </div>
+</div>
+
+<!-- Monthly Summary Table -->
+<div class="glass-card">
+    <div class="card-header">
+        <h2>
+            <i class="fas fa-chart-bar"></i>
+            Monthly Summary - {{ ['January','February','March','April','May','June','July','August','September','October','November','December'][month-1] }} {{ year }}
+        </h2>
+        <button class="btn btn-sm btn-primary" onclick="downloadAll()">
+            <i class="fas fa-download"></i> Download All
+        </button>
+    </div>
+    <div class="card-body">
+        {% if summary|length > 0 %}
+        <div class="table-container">
+            <table class="data-table" id="reportTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Days Present</th>
+                        <th>Working Days</th>
+                        <th>Attendance %</th>
+                        <th>Visual</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for entry in summary %}
+                    <tr class="table-row-animate" {{ ('style="animation-delay: ' ~ (loop.index * 0.05) ~ 's"')|safe }}>
+                        <td>{{ loop.index }}</td>
+                        <td>
+                            <div class="name-cell">
+                                <div class="avatar">{{ entry.name[0]|upper }}</div>
+                                <span>{{ entry.name }}</span>
+                            </div>
+                        </td>
+                        <td><strong>{{ entry.total_days }}</strong></td>
+                        <td>{{ entry.total_working_days }}</td>
+                        <td>
+                            <span class="percentage-badge
+                                  {{ 'excellent' if entry.attendance_percentage >= 90
+                                     else 'good' if entry.attendance_percentage >= 75
+                                     else 'average' if entry.attendance_percentage >= 50
+                                     else 'poor' }}">
+                                {{ entry.attendance_percentage }}%
+                            </span>
+                        </td>
+                        <td>
+                            <div class="attendance-bar">
+                                <div class="attendance-fill
+                                     {{ 'excellent' if entry.attendance_percentage >= 90
+                                        else 'good' if entry.attendance_percentage >= 75
+                                        else 'average' if entry.attendance_percentage >= 50
+                                        else 'poor' }}"
+                                     {{ ('style="width: ' ~ entry.attendance_percentage ~ '%"')|safe }}>
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">
+                <i class="fas fa-chart-column"></i>
+            </div>
+            <h3>No Data Available</h3>
+            <p>No attendance records found for this month.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    function updateReport() {
+        const month = document.getElementById('monthSelect').value;
+        const year = document.getElementById('yearSelect').value;
+        window.location.href = `/reports?year=${year}&month=${month}`;
+    }
+
+    function downloadAll() {
+        window.location.href = '/api/download_all';
+    }
+</script>
+{% endblock %}

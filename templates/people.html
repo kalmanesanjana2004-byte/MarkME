@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Manage People - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Registered People</h1>
+        <p class="page-subtitle">Manage registered faces in the system</p>
+    </div>
+    <div class="header-actions">
+        <a href="/register" class="btn btn-primary">
+            <i class="fas fa-user-plus"></i> Add New Person
+        </a>
+    </div>
+</div>
+
+{% if people|length > 0 %}
+<div class="people-grid">
+    {% for person in people %}
+    <div class="glass-card person-card" id="person-{{ person.name }}">
+        <div class="person-card-header {{ 'trained' if person.trained else 'untrained' }}">
+            <div class="person-large-avatar">
+                {{ person.name[0]|upper }}
+            </div>
+        </div>
+        <div class="person-card-body">
+            <h3>{{ person.name }}</h3>
+            <div class="person-stats">
+                <div class="person-stat">
+                    <i class="fas fa-images"></i>
+                    <span>{{ person.images }} images</span>
+                </div>
+                <div class="person-stat">
+                    {% if person.trained %}
+                    <i class="fas fa-check-circle text-success"></i>
+                    <span class="text-success">Trained</span>
+                    {% else %}
+                    <i class="fas fa-clock text-warning"></i>
+                    <span class="text-warning">Not Trained</span>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <div class="person-card-actions">
+            <button class="btn btn-sm btn-danger" onclick="deletePerson('{{ person.name }}')">
+                <i class="fas fa-trash-alt"></i> Delete
+            </button>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Train All Button -->
+<div class="center-action">
+    <button class="btn btn-success btn-lg" id="trainAllBtn" onclick="trainAll()">
+        <i class="fas fa-brain"></i> Train / Retrain Model
+    </button>
+</div>
+
+{% else %}
+<div class="glass-card">
+    <div class="card-body">
+        <div class="empty-state large">
+            <div class="empty-icon">
+                <i class="fas fa-user-group"></i>
+            </div>
+            <h3>No People Registered</h3>
+            <p>Register faces to start using the attendance system.</p>
+            <a href="/register" class="btn btn-primary btn-lg">
+                <i class="fas fa-user-plus"></i> Register First Person
+            </a>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    async function deletePerson(name) {
+        if (!confirm(`Are you sure you want to delete "${name}" and all their data?`)) return;
+
+        try {
+            const response = await fetch('/api/delete_person', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name })
+            });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                showToast('success', 'Deleted', data.message);
+                const card = document.getElementById(`person-${name}`);
+                if (card) {
+                    card.style.animation = 'fadeOut 0.3s ease forwards';
+                    setTimeout(() => card.remove(), 300);
+                }
+            } else {
+                showToast('error', 'Error', data.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to delete person.');
+        }
+    }
+
+    async function trainAll() {
+        const btn = document.getElementById('trainAllBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Training...';
+
+        try {
+            const response = await fetch('/api/train', { method: 'POST' });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                showToast('success', 'Model Trained!',
+                    `Trained on ${data.people_trained.length} people.`);
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showToast('error', 'Training Failed', data.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to train model.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-brain"></i> Train / Retrain Model';
+        }
+    }
+</script>
+{% endblock %}

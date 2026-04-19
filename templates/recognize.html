@@ -1,0 +1,226 @@
+{% extends "base.html" %}
+{% block title %}Live Recognition - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Live Recognition</h1>
+        <p class="page-subtitle">Real-time face detection and attendance marking</p>
+    </div>
+    <div class="header-actions">
+        <div class="recognition-indicator {{ 'active' if model_trained else 'disabled' }}" id="recognitionIndicator">
+            <div class="pulse-dot"></div>
+            <span id="statusText">{{ 'Ready' if model_trained else 'Model Not Trained' }}</span>
+        </div>
+    </div>
+</div>
+
+<div class="recognize-layout">
+    <!-- Video Feed -->
+    <div class="glass-card video-card">
+        <div class="card-header">
+            <h2><i class="fas fa-video"></i> Camera Feed</h2>
+            <div class="camera-controls">
+                {% if model_trained %}
+                <button class="btn btn-success btn-glow" id="startBtn" onclick="startRecognition()">
+                    <i class="fas fa-play"></i> Start Recognition
+                </button>
+                <button class="btn btn-danger" id="stopBtn" onclick="stopRecognition()" style="display:none;">
+                    <i class="fas fa-stop"></i> Stop
+                </button>
+                {% else %}
+                <a href="/register" class="btn btn-primary">
+                    <i class="fas fa-user-plus"></i> Register Faces First
+                </a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="card-body">
+            <div class="video-container" id="videoContainer">
+                <img src="{{ url_for('video_feed', mode='recognize') }}"
+                     class="video-feed" id="videoFeed" alt="Camera Feed">
+                <div class="video-overlay" id="videoOverlay">
+                    <div class="scan-line"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Recognition Panel -->
+    <div class="recognition-panel">
+        <!-- Detected Faces -->
+        <div class="glass-card detected-faces-card">
+            <div class="card-header">
+                <h2><i class="fas fa-face-smile"></i> Detected Faces</h2>
+                <span class="face-count" id="faceCount">0</span>
+            </div>
+            <div class="card-body">
+                <div class="detected-list" id="detectedList">
+                    <div class="empty-state small">
+                        <i class="fas fa-user-slash"></i>
+                        <p>No faces detected yet</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Live Attendance Log -->
+        <div class="glass-card attendance-log-card">
+            <div class="card-header">
+                <h2><i class="fas fa-list-check"></i> Attendance Log</h2>
+                <button class="btn btn-sm btn-ghost" onclick="clearLog()">
+                    <i class="fas fa-trash-can"></i> Clear
+                </button>
+            </div>
+            <div class="card-body">
+                <div class="attendance-log" id="attendanceLog">
+                    <div class="log-entry log-info">
+                        <i class="fas fa-info-circle"></i>
+                        <span>System ready. Start recognition to begin.</span>
+                        <time></time>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let pollInterval = null;
+    let isActive = false;
+
+    async function startRecognition() {
+        try {
+            const response = await fetch('/api/start_recognition', { method: 'POST' });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                isActive = true;
+                document.getElementById('startBtn').style.display = 'none';
+                document.getElementById('stopBtn').style.display = 'inline-flex';
+                document.getElementById('statusText').textContent = 'Scanning...';
+                document.getElementById('recognitionIndicator').classList.add('scanning');
+                document.getElementById('videoOverlay').classList.add('active');
+
+                addLog('success', 'Recognition started');
+                pollInterval = setInterval(pollStatus, 1000);
+            } else {
+                showToast('error', 'Error', data.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to start recognition.');
+        }
+    }
+
+    async function stopRecognition() {
+        try {
+            await fetch('/api/stop_recognition', { method: 'POST' });
+            isActive = false;
+            document.getElementById('startBtn').style.display = 'inline-flex';
+            document.getElementById('stopBtn').style.display = 'none';
+            document.getElementById('statusText').textContent = 'Stopped';
+            document.getElementById('recognitionIndicator').classList.remove('scanning');
+            document.getElementById('videoOverlay').classList.remove('active');
+
+            if (pollInterval) clearInterval(pollInterval);
+            addLog('info', 'Recognition stopped');
+
+            document.getElementById('detectedList').innerHTML =
+                '<div class="empty-state small"><i class="fas fa-user-slash"></i><p>No faces detected</p></div>';
+            document.getElementById('faceCount').textContent = '0';
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to stop recognition.');
+        }
+    }
+
+    async function pollStatus() {
+        if (!isActive) return;
+
+        try {
+            const response = await fetch('/api/recognition_status');
+            const data = await response.json();
+
+            // Update detected faces
+            const list = document.getElementById('detectedList');
+            const count = document.getElementById('faceCount');
+
+            if (data.results.length > 0) {
+                count.textContent = data.results.length;
+                list.innerHTML = data.results.map(r => {
+                    const isKnown = r.name !== 'Unknown' && r.confidence >= 55;
+                    const icon = isKnown ? 'fa-circle-check' : 'fa-circle-question';
+                    const cls = isKnown ? 'known' : 'unknown';
+                    return `
+                        <div class="detected-person ${cls}">
+                            <div class="person-avatar ${cls}">
+                                <i class="fas ${icon}"></i>
+                            </div>
+                            <div class="person-details">
+                                <span class="person-name">${r.name}</span>
+                                <div class="confidence-mini">
+                                    <div class="confidence-mini-bar" style="width: ${r.confidence}%"></div>
+                                </div>
+                                <span class="confidence-text">${r.confidence}% confidence</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } else {
+                count.textContent = '0';
+            }
+
+            // Update attendance log
+            if (data.attendance_updates) {
+                for (const [name, update] of Object.entries(data.attendance_updates)) {
+                    if (update.status === 'success') {
+                        addLog('success', `✅ Attendance marked: ${name} at ${update.time}`);
+                        showToast('success', 'Attendance Marked', `${name} - ${update.time}`);
+                    } else if (update.status === 'duplicate') {
+                        // Don't spam duplicates
+                    }
+                }
+            }
+        } catch (err) {
+            console.error('Poll error:', err);
+        }
+    }
+
+    function addLog(type, message) {
+        const log = document.getElementById('attendanceLog');
+        const time = new Date().toLocaleTimeString();
+        const icons = {
+            'success': 'fa-circle-check',
+            'error': 'fa-circle-xmark',
+            'info': 'fa-info-circle',
+            'warning': 'fa-triangle-exclamation'
+        };
+
+        const entry = document.createElement('div');
+        entry.className = `log-entry log-${type} log-animate`;
+        entry.innerHTML = `
+            <i class="fas ${icons[type]}"></i>
+            <span>${message}</span>
+            <time>${time}</time>
+        `;
+        log.prepend(entry);
+
+        // Keep only last 50 entries
+        while (log.children.length > 50) {
+            log.removeChild(log.lastChild);
+        }
+    }
+
+    function clearLog() {
+        document.getElementById('attendanceLog').innerHTML =
+            '<div class="log-entry log-info"><i class="fas fa-info-circle"></i><span>Log cleared.</span><time>' +
+            new Date().toLocaleTimeString() + '</time></div>';
+    }
+
+    // Cleanup on page leave
+    window.addEventListener('beforeunload', () => {
+        if (isActive) {
+            navigator.sendBeacon('/api/stop_recognition');
+        }
+    });
+</script>
+{% endblock %}

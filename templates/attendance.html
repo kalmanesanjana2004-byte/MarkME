@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}Attendance Records - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Attendance Records</h1>
+        <p class="page-subtitle">View and manage daily attendance records</p>
+    </div>
+    <div class="header-actions">
+        <div class="date-picker-group">
+            <input type="date" id="dateSelector" class="form-input date-input"
+                   value="{{ selected_date }}" onchange="changeDate(this.value)">
+            <button class="btn btn-sm btn-primary" onclick="downloadCSV()">
+                <i class="fas fa-download"></i> Download
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="glass-card">
+    <div class="card-header">
+        <h2>
+            <i class="fas fa-calendar-day"></i>
+            Attendance for {{ selected_date }}
+        </h2>
+        <span class="record-count">{{ records|length }} records</span>
+    </div>
+    <div class="card-body">
+        {% if records|length > 0 %}
+        <div class="table-container">
+            <table class="data-table" id="attendanceTable">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Name</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>Confidence</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in records %}
+                    <tr class="table-row-animate" {{ ('style="animation-delay: ' ~ (loop.index * 0.03) ~ 's"')|safe }}>
+                        <td>{{ loop.index }}</td>
+                        <td>
+                            <div class="name-cell">
+                                <div class="avatar">{{ record.Name[0]|upper }}</div>
+                                <span>{{ record.Name }}</span>
+                            </div>
+                        </td>
+                        <td>{{ record.Date }}</td>
+                        <td><span class="time-badge">{{ record.Time }}</span></td>
+                        <td>
+                            <div class="confidence-bar">
+                                <div class="confidence-fill" {{ ('style="width: ' ~ record.Confidence ~ '"')|safe }}></div>
+                                <span>{{ record.Confidence }}</span>
+                            </div>
+                        </td>
+                        <td><span class="status-badge status-present">{{ record.Status }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-icon">
+                <i class="fas fa-calendar-xmark"></i>
+            </div>
+            <h3>No Records Found</h3>
+            <p>No attendance records for {{ selected_date }}.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<script>
+    function changeDate(date) {
+        window.location.href = `/attendance?date=${date}`;
+    }
+
+    function downloadCSV() {
+        const date = document.getElementById('dateSelector').value;
+        window.location.href = `/api/download/${date}`;
+    }
+</script>
+{% endblock %}

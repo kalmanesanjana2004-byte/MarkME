@@ -1,0 +1,242 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Dashboard</h1>
+        <p class="page-subtitle">Overview of your attendance system</p>
+    </div>
+    <div class="header-actions">
+        <span class="current-date">
+            <i class="fas fa-calendar-alt"></i>
+            <span id="currentDate"></span>
+        </span>
+    </div>
+</div>
+
+<!-- Stats Cards -->
+<div class="stats-grid">
+    <div class="stat-card stat-card-gradient-1" id="stat-today">
+        <div class="stat-icon">
+            <i class="fas fa-user-check"></i>
+        </div>
+        <div class="stat-info">
+            <h3>{{ stats.today_count }}</h3>
+            <p>Today's Attendance</p>
+        </div>
+        <div class="stat-trend">
+            <i class="fas fa-arrow-up"></i>
+        </div>
+    </div>
+
+    <div class="stat-card stat-card-gradient-2" id="stat-total-people">
+        <div class="stat-icon">
+            <i class="fas fa-users"></i>
+        </div>
+        <div class="stat-info">
+            <h3>{{ stats.total_unique_people }}</h3>
+            <p>Registered People</p>
+        </div>
+        <div class="stat-trend">
+            <i class="fas fa-user-group"></i>
+        </div>
+    </div>
+
+    <div class="stat-card stat-card-gradient-3" id="stat-total-records">
+        <div class="stat-icon">
+            <i class="fas fa-database"></i>
+        </div>
+        <div class="stat-info">
+            <h3>{{ stats.total_records }}</h3>
+            <p>Total Records</p>
+        </div>
+        <div class="stat-trend">
+            <i class="fas fa-chart-line"></i>
+        </div>
+    </div>
+
+    <div class="stat-card stat-card-gradient-4" id="stat-avg-daily">
+        <div class="stat-icon">
+            <i class="fas fa-chart-simple"></i>
+        </div>
+        <div class="stat-info">
+            <h3>{{ stats.average_daily }}</h3>
+            <p>Avg. Daily Attendance</p>
+        </div>
+        <div class="stat-trend">
+            <i class="fas fa-equals"></i>
+        </div>
+    </div>
+</div>
+
+<!-- Quick Actions & Today's Attendance -->
+<div class="dashboard-grid">
+    <!-- Quick Actions -->
+    <div class="glass-card quick-actions-card">
+        <div class="card-header">
+            <h2><i class="fas fa-bolt"></i> Quick Actions</h2>
+        </div>
+        <div class="card-body">
+            <div class="quick-actions-grid">
+                <a href="/recognize" class="action-btn action-primary" id="action-recognize">
+                    <div class="action-icon">
+                        <i class="fas fa-video"></i>
+                    </div>
+                    <span>Start Recognition</span>
+                </a>
+
+                <a href="/register" class="action-btn action-secondary" id="action-register">
+                    <div class="action-icon">
+                        <i class="fas fa-user-plus"></i>
+                    </div>
+                    <span>Register New Face</span>
+                </a>
+
+                <button class="action-btn action-tertiary" id="action-train" onclick="trainModel()">
+                    <div class="action-icon">
+                        <i class="fas fa-brain"></i>
+                    </div>
+                    <span>Train Model</span>
+                </button>
+
+                <a href="/api/download_all" class="action-btn action-quaternary" id="action-download">
+                    <div class="action-icon">
+                        <i class="fas fa-download"></i>
+                    </div>
+                    <span>Download All</span>
+                </a>
+            </div>
+
+            {% if not model_trained %}
+            <div class="alert alert-warning">
+                <i class="fas fa-exclamation-triangle"></i>
+                <div>
+                    <strong>Model Not Trained</strong>
+                    <p>Register faces and train the model to start using recognition.</p>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Today's Attendance Table -->
+    <div class="glass-card today-attendance-card">
+        <div class="card-header">
+            <h2><i class="fas fa-clipboard-check"></i> Today's Attendance</h2>
+            <a href="/attendance" class="view-all-link">View All <i class="fas fa-arrow-right"></i></a>
+        </div>
+        <div class="card-body">
+            {% if stats.today_records|length > 0 %}
+            <div class="table-container">
+                <table class="data-table" id="todayTable">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Name</th>
+                            <th>Time</th>
+                            <th>Confidence</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for record in stats.today_records %}
+                        <tr class="table-row-animate" {{ ('style="animation-delay: ' ~ (loop.index * 0.05) ~ 's"')|safe }}>
+                            <td>{{ loop.index }}</td>
+                            <td>
+                                <div class="name-cell">
+                                    <div class="avatar">{{ record.Name[0]|upper }}</div>
+                                    <span>{{ record.Name }}</span>
+                                </div>
+                            </td>
+                            <td><span class="time-badge">{{ record.Time }}</span></td>
+                            <td>
+                                <div class="confidence-bar">
+                                    <div class="confidence-fill" {{ ('style="width: ' ~ record.Confidence ~ '"')|safe }}></div>
+                                    <span>{{ record.Confidence }}</span>
+                                </div>
+                            </td>
+                            <td><span class="status-badge status-present">{{ record.Status }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <div class="empty-icon">
+                    <i class="fas fa-inbox"></i>
+                </div>
+                <h3>No Attendance Today</h3>
+                <p>Start face recognition to begin marking attendance.</p>
+                <a href="/recognize" class="btn btn-primary">
+                    <i class="fas fa-play"></i> Start Now
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Registered People Section -->
+{% if people|length > 0 %}
+<div class="glass-card people-overview-card">
+    <div class="card-header">
+        <h2><i class="fas fa-users-gear"></i> Registered People</h2>
+        <a href="/people" class="view-all-link">Manage <i class="fas fa-arrow-right"></i></a>
+    </div>
+    <div class="card-body">
+        <div class="people-chips">
+            {% for person in people %}
+            <div class="person-chip {{ 'trained' if person.trained else 'untrained' }}">
+                <div class="chip-avatar">{{ person.name[0]|upper }}</div>
+                <div class="chip-info">
+                    <span class="chip-name">{{ person.name }}</span>
+                    <span class="chip-detail">{{ person.images }} images</span>
+                </div>
+                <div class="chip-status">
+                    {% if person.trained %}
+                    <i class="fas fa-check-circle" title="Trained"></i>
+                    {% else %}
+                    <i class="fas fa-clock" title="Not trained"></i>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+    // Set current date
+    document.getElementById('currentDate').textContent =
+        new Date().toLocaleDateString('en-US', {
+            weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'
+        });
+
+    // Train model function
+    async function trainModel() {
+        const btn = document.getElementById('action-train');
+        btn.innerHTML = '<div class="action-icon"><i class="fas fa-spinner fa-spin"></i></div><span>Training...</span>';
+        btn.disabled = true;
+
+        try {
+            const response = await fetch('/api/train', { method: 'POST' });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                showToast('success', 'Model Trained!', data.message);
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showToast('error', 'Training Failed', data.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to train model.');
+        } finally {
+            btn.innerHTML = '<div class="action-icon"><i class="fas fa-brain"></i></div><span>Train Model</span>';
+            btn.disabled = false;
+        }
+    }
+</script>
+{% endblock %}

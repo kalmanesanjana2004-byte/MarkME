@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Register Face - Smart Attendance System{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-title">Register New Face</h1>
+        <p class="page-subtitle">Capture face images for a new person</p>
+    </div>
+</div>
+
+<div class="register-layout">
+    <!-- Registration Form -->
+    <div class="glass-card register-form-card">
+        <div class="card-header">
+            <h2><i class="fas fa-user-plus"></i> Person Details</h2>
+        </div>
+        <div class="card-body">
+            <div class="form-group">
+                <label for="personName" class="form-label">
+                    <i class="fas fa-user"></i> Full Name
+                </label>
+                <input type="text" id="personName" class="form-input"
+                       placeholder="Enter person's name" autocomplete="off">
+                <span class="form-hint">Name will be used as the identifier for attendance.</span>
+            </div>
+
+            <div class="form-group">
+                <label for="numImages" class="form-label">
+                    <i class="fas fa-images"></i> Number of Images
+                </label>
+                <input type="number" id="numImages" class="form-input"
+                       value="30" min="10" max="100">
+                <span class="form-hint">More images = better accuracy. Recommended: 30-50.</span>
+            </div>
+
+            <div class="capture-steps">
+                <div class="step">
+                    <div class="step-number">1</div>
+                    <div class="step-text">Enter name and click "Start Capture"</div>
+                </div>
+                <div class="step">
+                    <div class="step-number">2</div>
+                    <div class="step-text">Look at the camera and slowly move your head</div>
+                </div>
+                <div class="step">
+                    <div class="step-number">3</div>
+                    <div class="step-text">Wait for all images to be captured</div>
+                </div>
+                <div class="step">
+                    <div class="step-number">4</div>
+                    <div class="step-text">Train the model to start recognizing</div>
+                </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg btn-full" id="captureBtn" onclick="startCapture()">
+                <i class="fas fa-camera"></i> Start Capture
+            </button>
+
+            <button class="btn btn-success btn-lg btn-full" id="trainBtn"
+                    onclick="trainAfterCapture()" style="display:none;">
+                <i class="fas fa-brain"></i> Train Model Now
+            </button>
+        </div>
+    </div>
+
+    <!-- Camera Preview -->
+    <div class="glass-card camera-preview-card">
+        <div class="card-header">
+            <h2><i class="fas fa-camera"></i> Camera Preview</h2>
+        </div>
+        <div class="card-body">
+            <div class="video-container">
+                <img src="{{ url_for('video_feed', mode='capture') }}"
+                     class="video-feed" id="previewFeed" alt="Camera Preview">
+            </div>
+
+            <!-- Progress -->
+            <div class="capture-progress" id="captureProgress" style="display:none;">
+                <div class="progress-header">
+                    <span id="progressLabel">Capturing...</span>
+                    <span id="progressCount">0/30</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Status Messages -->
+            <div class="capture-status" id="captureStatus">
+                <div class="status-message info">
+                    <i class="fas fa-info-circle"></i>
+                    <span>Position your face in the oval guide above.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function startCapture() {
+        const name = document.getElementById('personName').value.trim();
+        const numImages = parseInt(document.getElementById('numImages').value);
+
+        if (!name) {
+            showToast('error', 'Error', 'Please enter a name.');
+            document.getElementById('personName').focus();
+            return;
+        }
+
+        if (numImages < 10 || numImages > 100) {
+            showToast('error', 'Error', 'Number of images must be between 10 and 100.');
+            return;
+        }
+
+        const btn = document.getElementById('captureBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Capturing...';
+
+        const progress = document.getElementById('captureProgress');
+        const progressFill = document.getElementById('progressFill');
+        const progressCount = document.getElementById('progressCount');
+        const status = document.getElementById('captureStatus');
+
+        progress.style.display = 'block';
+        progressCount.textContent = `0/${numImages}`;
+
+        try {
+            const response = await fetch('/api/capture_images', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: name, num_images: numImages })
+            });
+
+            const data = await response.json();
+
+            if (data.status === 'completed' || data.status === 'partial') {
+                progressFill.style.width = '100%';
+                progressCount.textContent = `${data.count}/${numImages}`;
+
+                status.innerHTML = `
+                    <div class="status-message success">
+                        <i class="fas fa-check-circle"></i>
+                        <span>${data.message}</span>
+                    </div>
+                `;
+
+                showToast('success', 'Capture Complete!', data.message);
+
+                // Show train button
+                document.getElementById('trainBtn').style.display = 'flex';
+                btn.innerHTML = '<i class="fas fa-redo"></i> Capture Again';
+                btn.disabled = false;
+            } else {
+                status.innerHTML = `
+                    <div class="status-message error">
+                        <i class="fas fa-exclamation-circle"></i>
+                        <span>${data.message}</span>
+                    </div>
+                `;
+                showToast('error', 'Capture Failed', data.message);
+                btn.innerHTML = '<i class="fas fa-camera"></i> Start Capture';
+                btn.disabled = false;
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to capture images.');
+            btn.innerHTML = '<i class="fas fa-camera"></i> Start Capture';
+            btn.disabled = false;
+        }
+    }
+
+    async function trainAfterCapture() {
+        const btn = document.getElementById('trainBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Training Model...';
+
+        try {
+            const response = await fetch('/api/train', { method: 'POST' });
+            const data = await response.json();
+
+            if (data.status === 'success') {
+                showToast('success', 'Model Trained!',
+                    `Trained on ${data.people_trained.length} people with ${data.successful_encodings} encodings.`);
+                setTimeout(() => window.location.href = '/', 2000);
+            } else {
+                showToast('error', 'Training Failed', data.message);
+                btn.innerHTML = '<i class="fas fa-brain"></i> Train Model Now';
+                btn.disabled = false;
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to train model.');
+            btn.innerHTML = '<i class="fas fa-brain"></i> Train Model Now';
+            btn.disabled = false;
+        }
+    }
+</script>
+{% endblock %}
